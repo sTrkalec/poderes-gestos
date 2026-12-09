@@ -1,0 +1,13 @@
+Pasta opcional de sons.
+
+Os sons dos poderes sao gerados por codigo. Para trocar o som de um poder,
+coloque aqui um arquivo .wav com o id do poder, por exemplo:
+
+  selo.wav           (ao comecar o gesto: som do selo de mao)
+  bomba_fumaca.wav   (o "puf" da fumaca)
+  tronco.wav         (o tronco batendo no chao)
+
+Qualquer taxa de amostragem e numero de canais servem (o app converte).
+
+selo.wav e bomba_fumaca.wav atuais sao audios que o Gabriel trouxe (uso pessoal).
+Nao publique este repositorio com eles.

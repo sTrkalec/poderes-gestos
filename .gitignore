@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+dados/
+build/
+dist/
+*.parcial
+.DS_Store
+
+# modelos do MediaPipe: baixados sozinhos na 1a execucao (app/modelos.py)
+models/*.task
+models/*.tflite
