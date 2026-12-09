@@ -8,14 +8,21 @@ from ..gestos import poses as mod_poses
 from ..gestos.gatilhos import Sequencia
 from ..maos import CONEXOES, DOBRADO, ESTICADO
 from .menu import painel
-from .texto import escrever
+from .texto import escrever, medir
 
 
-def desenhar_hud(img, ctx, gerenciador, fps: float, aviso: str | None, s: float):
+def desenhar_hud(img, ctx, gerenciador, fps: float, aviso: str | None, s: float,
+                 limpo: bool = False):
+    """``limpo``: so os avisos curtos (ex.: fundo capturado); nada de nome de poder, FPS
+    ou barras, para a imagem parecer de verdade."""
     h, w = img.shape[:2]
+    if limpo:
+        if aviso:
+            _aviso(img, aviso, w, s)
+        return
     escrever(img, f"{fps:4.0f} FPS", (w - int(12 * s), int(10 * s)), int(16 * s),
              (200, 255, 200), ancora="dir")
-    escrever(img, "M menu · G guia · D debug · R fundo · Q sair", (int(12 * s), h - int(28 * s)),
+    escrever(img, "M menu · G guia · V câm. virtual · D debug · R fundo · Q sair", (int(12 * s), h - int(28 * s)),
              int(15 * s), (220, 220, 220))
     # progresso de combos e de poses seguradas
     y = int(12 * s)
@@ -36,9 +43,29 @@ def desenhar_hud(img, ctx, gerenciador, fps: float, aviso: str | None, s: float)
         cor = tuple(int(c * a + 40) for c in (200, 240, 255))
         escrever(img, nome.upper(), (w // 2, int(30 * s)), int(42 * s), cor, ancora="centro")
     if aviso:
-        tw = int(min(w - 40, 900 * s))
-        painel(img, (w - tw) // 2, int(84 * s), tw, int(40 * s), 0.7)
-        escrever(img, aviso, (w // 2, int(92 * s)), int(18 * s), (180, 230, 255),
+        _aviso(img, aviso, w, s)
+
+
+def _aviso(img, aviso, w, s):
+    """Aviso centralizado; texto comprido quebra em linhas para caber no painel."""
+    if not aviso:
+        return
+    tw = int(min(w - 40, 900 * s))
+    tam = int(18 * s)
+    linhas, atual = [], ""
+    for palavra in aviso.split():
+        teste = f"{atual} {palavra}".strip()
+        if atual and medir(teste, tam)[0] > tw - int(30 * s):
+            linhas.append(atual)
+            atual = palavra
+        else:
+            atual = teste
+    if atual:
+        linhas.append(atual)
+    alt = int(26 * s)
+    painel(img, (w - tw) // 2, int(84 * s), tw, int(14 * s) + alt * len(linhas), 0.7)
+    for i, linha in enumerate(linhas):
+        escrever(img, linha, (w // 2, int(92 * s) + i * alt), tam, (180, 230, 255),
                  ancora="centro", sombra=False)
 
 

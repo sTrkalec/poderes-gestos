@@ -6,8 +6,16 @@ coloque aqui um arquivo .wav com o id do poder, por exemplo:
   selo.wav           (ao comecar o gesto: som do selo de mao)
   bomba_fumaca.wav   (o "puf" da fumaca)
   tronco.wav         (o tronco batendo no chao)
+  corvo.wav          (grasnado do corvo, Revoada Sombria)
+  revoada.wav        (a revoada inteira; com ele o grasnado sintetizado nao toca)
+  rasengan_carga.wav (Rasengan juntando energia, no comeco do gesto)
+  rasengan.wav       (giro do Rasengan; toca em LOOP enquanto ele existe)
+  rasengan_fim.wav   (estouro do Rasengan ao fechar a mao)
+  chidori_inicio.wav (estalo ao comecar o gesto do Chidori)
+  chidori.wav        (os "mil passaros"; toca em LOOP enquanto o Chidori esta aceso)
+  chidori_fim.wav    (Chidori apagando)
 
 Qualquer taxa de amostragem e numero de canais servem (o app converte).
 
-selo.wav e bomba_fumaca.wav atuais sao audios que o Gabriel trouxe (uso pessoal).
+selo.wav, bomba_fumaca.wav e revoada.wav atuais sao audios que o Gabriel trouxe (uso pessoal).
 Nao publique este repositorio com eles.

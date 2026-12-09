@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Poderes Gestos - câmera",
+  "version": "0.1.0",
+  "description": "Mostra a câmera \"Poderes Gestos\" no Google Meet, com o vídeo do app poderes-gestos rodando neste Mac.",
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["camera.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}

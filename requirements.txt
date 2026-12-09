@@ -3,3 +3,4 @@ mediapipe==1.3.0              # maos, rosto e segmentacao (Tasks API); traz soun
 opencv-contrib-python==5.1.0.95  # o MediaPipe ja depende dele; NAO instale opencv-python junto
 numpy==2.5.5
 pillow==13.0.0                # texto com acentos na tela
+pyvirtualcam==0.15.0          # camera virtual (Meet/Zoom/Discord); no macOS usa a do OBS 30+

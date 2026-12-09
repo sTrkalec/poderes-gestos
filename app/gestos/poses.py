@@ -52,6 +52,16 @@ def so_indicador(m: Mao) -> bool:
     return m.esticados(INDICADOR) and m.nao_esticados(MEDIO, ANELAR, MINIMO)
 
 
+# ---------------------------------------------------------------- rosto
+BOCA_ABERTA = 0.42      # altura / largura da boca; falando fica abaixo de ~0,3
+
+
+@pose("boca_aberta", "boca bem aberta (precisa da malha do rosto)")
+def boca_aberta(est: EstadoMaos) -> bool:
+    r = est.rosto
+    return r is not None and r.abertura >= BOCA_ABERTA
+
+
 # ---------------------------------------------------------------- uma mao
 @pose("mao_aberta", "uma mao com os 4 dedos esticados")
 def mao_aberta(est: EstadoMaos) -> bool:
@@ -118,6 +128,98 @@ def dois_dedos_cima(est: EstadoMaos) -> bool:
     return all(analise_dois_dedos_cima(est).values())
 
 
+# Gesto do Rasengan (foto do Gabriel, 09/12/2026, versao final): mao aberta, dedos
+# afastados, palma de FRENTE para a camera ("pare"). Como e um gesto comum (acenar),
+# o gatilho pede para segurar mais tempo (0,8 s) e os 4 dedos bem esticados.
+PALMA_FRENTE = -0.5     # z da normal da palma (negativo = virada para a camera)
+
+
+def dedos_nao_enrolados(m: Mao) -> int:
+    """Quantos dos 4 dedos (sem o polegar) NAO estao enrolados para dentro da palma.
+
+    Dedo meio curvado conta como nao enrolado: a ponta continua mais longe do pulso
+    que a junta do meio. So no soco a ponta volta para a palma.
+    """
+    n = 0
+    for b, p, _, t in ((5, 6, 7, 8), (9, 10, 11, 12), (13, 14, 15, 16), (17, 18, 19, 20)):
+        if np.linalg.norm(m.mundo[t] - m.mundo[0]) > np.linalg.norm(m.mundo[p] - m.mundo[0]):
+            n += 1
+    return n
+
+
+def analise_palma_frente(est: EstadoMaos) -> dict[str, bool]:
+    """Mao aberta (4 dedos esticados) com a palma de frente para a camera.
+
+    A palma vem da normal 3D (pontos do mundo): as costas da mao nao valem.
+    """
+    melhor = {"mao": False, "aberta": False, "palma_frente": False, "dedos_cima": False}
+    for m in est.maos:
+        r = {"mao": True,
+             "aberta": m.aberta,
+             "palma_frente": float(m.normal_palma[2]) < PALMA_FRENTE,
+             # dedos para cima ("pare"): separa do Chidori, que e com os dedos para baixo
+             "dedos_cima": float(m.direcao_mao[1]) < -0.3}
+        if sum(r.values()) > sum(melhor.values()):
+            melhor = r
+    return melhor
+
+
+def mao_palma_frente(est: EstadoMaos) -> Mao | None:
+    """A mao que esta fazendo a pose ``palma_frente`` (ou None)."""
+    for m in est.maos:
+        if all(analise_palma_frente(EstadoMaos([m], est.t, est.largura, est.altura)).values()):
+            return m
+    return None
+
+
+@pose("palma_frente", "mao aberta, dedos para cima, palma de frente para a camera")
+def palma_frente(est: EstadoMaos) -> bool:
+    # segurando o pulso e Chidori, mesmo com os dedos para cima
+    return all(analise_palma_frente(est).values()) and mao_do_raio(est) is None
+
+
+# Chidori: uma mao aberta ou em garra (a do raio) e a OUTRA segurando o pulso dela.
+PULSO_PERTO = 1.1       # distancia palma da outra mao -> pulso, em escalas da mao do raio
+
+
+def analise_segurar_pulso(est: EstadoMaos) -> dict[str, bool]:
+    """Duas maos: uma aberta/em garra e a outra com a palma no pulso dela.
+
+    Testa os dois jeitos (qualquer mao pode ser a do raio) e devolve o melhor.
+    """
+    melhor = {"duas_maos": False, "mao_aberta": False, "segurando_pulso": False}
+    if len(est.maos) < 2:
+        melhor["duas_maos"] = False
+        return melhor
+    for raio, outra in ((est.maos[0], est.maos[1]), (est.maos[1], est.maos[0])):
+        perto = _dist(outra.centro_palma, raio.pts[0]) < PULSO_PERTO * raio.escala
+        # a outra mao no PULSO e nao em cima da palma (senao e "maos juntas")
+        longe_palma = _dist(outra.centro_palma, raio.centro_palma) > 0.8 * raio.escala
+        r = {"duas_maos": True,
+             "mao_aberta": dedos_nao_enrolados(raio) >= 3,
+             "segurando_pulso": perto and longe_palma}
+        if sum(r.values()) > sum(melhor.values()):
+            melhor = r
+    return melhor
+
+
+def mao_do_raio(est: EstadoMaos) -> Mao | None:
+    """No gesto ``segurar_pulso``, a mao que esta sendo segurada (onde nasce o raio)."""
+    if len(est.maos) < 2:
+        return None
+    for raio, outra in ((est.maos[0], est.maos[1]), (est.maos[1], est.maos[0])):
+        if (dedos_nao_enrolados(raio) >= 3
+                and _dist(outra.centro_palma, raio.pts[0]) < PULSO_PERTO * raio.escala
+                and _dist(outra.centro_palma, raio.centro_palma) > 0.8 * raio.escala):
+            return raio
+    return None
+
+
+@pose("segurar_pulso", "uma mao aberta e a outra segurando o pulso dela (Chidori)")
+def segurar_pulso(est: EstadoMaos) -> bool:
+    return mao_do_raio(est) is not None
+
+
 @pose("maos_juntas", "duas maos detectadas e encostadas")
 def maos_juntas(est: EstadoMaos) -> bool:
     par = est.duas
@@ -127,3 +229,38 @@ def maos_juntas(est: EstadoMaos) -> bool:
     return _dist(a.centro, b.centro) < 1.3 * (a.escala + b.escala) / 2
 
 
+
+
+def analise_maos_entrelacadas(est: EstadoMaos) -> dict[str, bool]:
+    """Selo do corvo: maos unidas, dedos entrelacados e os DOIS indicadores para cima.
+
+    Com os dedos entrelacados o MediaPipe ve medio, anelar e minimo dobrados (ou
+    escondidos); o que conta e: duas maos coladas, os dois indicadores esticados
+    apontando para cima e lado a lado.
+    """
+    r = {"duas_maos": False, "indicadores": False, "outros_dobrados": False,
+         "para_cima": False, "juntas": False}
+    par = est.duas
+    if not par:
+        if est.maos:
+            m = est.maos[0]
+            r["indicadores"] = m.esticados(INDICADOR)
+            r["outros_dobrados"] = m.nao_esticados(MEDIO, ANELAR, MINIMO)
+        return r
+    a, b = par
+    r["duas_maos"] = True
+    r["indicadores"] = a.esticados(INDICADOR) and b.esticados(INDICADOR)
+    # tolera 1 dedo "esticado" por engano em cada mao (entrelacado confunde o modelo)
+    def _quase(m: Mao) -> bool:
+        return sum(m.dedos[d] == 1 for d in (MEDIO, ANELAR, MINIMO)) <= 1
+    r["outros_dobrados"] = _quase(a) and _quase(b)
+    r["para_cima"] = bool(a.direcao_dedo(INDICADOR)[1] < -0.6 and b.direcao_dedo(INDICADOR)[1] < -0.6)
+    esc = (a.escala + b.escala) / 2
+    r["juntas"] = (_dist(a.centro, b.centro) < 1.25 * esc
+                   and _dist(a.ponta(INDICADOR), b.ponta(INDICADOR)) < 0.9 * esc)
+    return r
+
+
+@pose("maos_entrelacadas", "maos unidas, dedos entrelacados, os dois indicadores para cima")
+def maos_entrelacadas(est: EstadoMaos) -> bool:
+    return all(analise_maos_entrelacadas(est).values())

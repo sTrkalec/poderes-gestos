@@ -62,6 +62,11 @@ def pose_mao(centro=(640, 400), escala=90.0, angulo=0.0, esticados=TODOS, polega
     giro -= giro[[0, 5, 9, 13, 17]].mean(axis=0)
     pts = giro * escala + np.asarray(centro, np.float32)
     mundo = np.concatenate([giro * 0.08, np.zeros((21, 1), np.float32)], axis=1)
+    # No MediaPipe real, a mao "Right" de palma para a camera tem a geometria 3D
+    # espelhada em x em relacao a este desenho (conferido com mao real em
+    # 09/12/2026). Espelhar so o 3D mantem o desenho 2D e faz a normal da palma
+    # sair igual a de uma mao de verdade.
+    mundo[:, 0] *= -1
     return Mao(pts=pts.astype(np.float32), mundo=mundo.astype(np.float32), lado=lado)
 
 

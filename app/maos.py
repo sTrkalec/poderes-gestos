@@ -136,9 +136,11 @@ class Mao:
         v1 = self.mundo[5] - self.mundo[0]
         v2 = self.mundo[17] - self.mundo[0]
         n = _unit(np.cross(v1, v2))
-        # Com a imagem espelhada, na mao direita com a palma para a camera o
-        # produto vetorial aponta para longe (z+); por isso invertemos.
-        return -n if self.lado == "Right" else n
+        # Conferido com uma mao REAL (09/12/2026, tests/test_maos_reais.py): na mao
+        # rotulada "Left" com a palma para a camera o produto vetorial aponta para
+        # longe (z+), entao invertemos na esquerda. A regra antiga (inverter na
+        # direita) vinha de uma suposicao e dava palma e costas trocadas.
+        return n if self.lado == "Right" else -n
 
     @property
     def palma_para_camera(self) -> bool:
@@ -165,6 +167,8 @@ class Rosto:
     nariz: np.ndarray
     boca: np.ndarray
     score: float = 1.0
+    labios: np.ndarray | None = None   # contorno INTERNO dos labios (so com a malha do rosto)
+    abertura: float = 0.0              # altura da boca / largura da boca (0 = fechada)
 
 
 @dataclass
@@ -174,6 +178,7 @@ class EstadoMaos:
     t: float
     largura: int
     altura: int
+    rosto: Rosto | None = None          # malha do rosto, so quando algum poder ligado precisa
 
     @property
     def duas(self) -> tuple[Mao, Mao] | None:
@@ -192,3 +197,21 @@ class EstadoMaos:
             if m.lado == lado:
                 return m
         return None
+
+
+# indices da malha do MediaPipe (FaceLandmarker, 478 pontos)
+LABIO_INTERNO = (78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87,
+                 178, 88, 95)
+
+
+def rosto_da_malha(p: np.ndarray) -> Rosto:
+    """Monta um ``Rosto`` a partir dos 478 pontos (em pixels) da malha do rosto."""
+    x0, y0 = p.min(0)
+    x1, y1 = p.max(0)
+    labios = p[list(LABIO_INTERNO)]
+    largura_boca = float(np.linalg.norm(p[291] - p[61])) + 1e-6
+    abertura = float(np.linalg.norm(p[14] - p[13])) / largura_boca
+    # ordem igual ao BlazeFace: "olho_dir" e o da direita da pessoa (esquerda na tela espelhada)
+    return Rosto(caixa=(int(x0), int(y0), int(x1 - x0), int(y1 - y0)),
+                 olho_dir=p[468] if len(p) > 468 else p[33], olho_esq=p[473] if len(p) > 473 else p[263],
+                 nariz=p[1], boca=labios.mean(0), labios=labios, abertura=abertura)

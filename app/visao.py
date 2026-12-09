@@ -13,7 +13,7 @@ import numpy as np
 from mediapipe.tasks.python import BaseOptions
 from mediapipe.tasks.python import vision as mpv
 
-from .maos import Mao, Rosto
+from .maos import Mao, Rosto, rosto_da_malha
 from .modelos import caminho_modelo
 
 LARGURA_DETECCAO = 640
@@ -33,7 +33,8 @@ class Visao:
         self._seg = mpv.ImageSegmenter.create_from_options(mpv.ImageSegmenterOptions(
             base_options=BaseOptions(model_asset_path=str(caminho_modelo("segmentacao"))),
             running_mode=modo, output_confidence_masks=True, output_category_mask=False))
-        self._ts = {"maos": -1, "rosto": -1, "seg": -1}
+        self._malha = None              # FaceLandmarker: criado so quando um poder precisar
+        self._ts = {"maos": -1, "rosto": -1, "seg": -1, "malha": -1}
         self._img_mp = None
         self._img_id = None
         self._escala = 1.0
@@ -82,6 +83,22 @@ class Visao:
                      olho_dir=kp[0], olho_esq=kp[1], nariz=kp[2], boca=kp[3],
                      score=d.categories[0].score if d.categories else 1.0)
 
+    def malha(self, frame_bgr: np.ndarray, t_ms: int) -> Rosto | None:
+        """Rosto pela malha de 478 pontos: inclui o contorno da boca e quanto ela abriu."""
+        if self._malha is None:
+            self._malha = mpv.FaceLandmarker.create_from_options(mpv.FaceLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=str(caminho_modelo("malha"))),
+                running_mode=mpv.RunningMode.VIDEO, num_faces=1,
+                min_face_detection_confidence=0.5, min_face_presence_confidence=0.5,
+                min_tracking_confidence=0.5))
+        h, w = frame_bgr.shape[:2]
+        res = self._malha.detect_for_video(self._imagem(frame_bgr), self._ts_para("malha", t_ms))
+        if not res.face_landmarks:
+            return None
+        lm = res.face_landmarks[0]
+        p = np.array([[q.x * w, q.y * h] for q in lm], dtype=np.float32)
+        return rosto_da_malha(p)
+
     def mascara(self, frame_bgr: np.ndarray, t_ms: int) -> np.ndarray:
         """Mascara float32 0..1 (1 = pessoa) no tamanho de deteccao (nao no do quadro)."""
         res = self._seg.segment_for_video(self._imagem(frame_bgr), self._ts_para("seg", t_ms))
@@ -89,7 +106,7 @@ class Visao:
         return np.ascontiguousarray(m.squeeze()).astype(np.float32)
 
     def fechar(self):
-        for tarefa in (self._maos, self._rosto, self._seg):
+        for tarefa in (self._maos, self._rosto, self._seg, self._malha):
             try:
                 tarefa.close()
             except Exception:

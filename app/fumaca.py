@@ -55,6 +55,13 @@ class Fumaca:
         self.opacidade = 1.6
         self.sombra = 0.045           # quanto a fumaca escurece o que esta embaixo
 
+    COR_PADRAO = ((236, 234, 232), (62, 64, 72))
+
+    def tingir(self, cor=None, sombra=None):
+        """Muda a cor da fumaca (BGR). Sem argumentos, volta a fumaca branca padrao."""
+        self.cor = np.array(cor if cor is not None else self.COR_PADRAO[0], np.float32)
+        self.cor_sombra = np.array(sombra if sombra is not None else self.COR_PADRAO[1], np.float32)
+
     def configurar(self, largura: int, altura: int, qualidade: str):
         self.W, self.H = largura, altura
         gw = RESOLUCAO.get(qualidade, RESOLUCAO["alta"])

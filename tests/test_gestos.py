@@ -56,6 +56,65 @@ class TestPoses(unittest.TestCase):
         _, b = selo_cruz()
         self.assertNotIn("selo_cruz", poses.ativas(estado([a, b])))
 
+    def test_boca_aberta(self):
+        from tests.sintetico import rosto_malha
+        est = estado([])
+        est.rosto = rosto_malha(abertura=0.6)
+        self.assertIn("boca_aberta", poses.ativas(est))
+
+    def test_boca_falando_nao_conta(self):
+        from tests.sintetico import rosto_malha
+        for ab in (0.0, 0.15, 0.3):
+            est = estado([])
+            est.rosto = rosto_malha(abertura=ab)
+            self.assertNotIn("boca_aberta", poses.ativas(est), ab)
+
+    def test_boca_sem_rosto(self):
+        self.assertNotIn("boca_aberta", poses.ativas(estado([])))
+
+    def test_revoada_dispara_com_boca_aberta(self):
+        from app.gestos import Segurar
+        from tests.sintetico import rosto_malha
+        g = Segurar("boca_aberta", segundos=0.35)
+        disparou = False
+        for i in range(20):
+            est = estado([], t=i * 0.04)
+            est.rosto = rosto_malha(abertura=0.7)
+            disparou = g.atualizar(est) or disparou
+        self.assertTrue(disparou)
+
+    def test_maos_entrelacadas(self):
+        from tests.sintetico import maos_entrelacadas
+        self.assertIn("maos_entrelacadas", poses.ativas(estado(maos_entrelacadas())))
+
+    def test_entrelacadas_maos_separadas_nao_vale(self):
+        from tests.sintetico import maos_entrelacadas
+        self.assertNotIn("maos_entrelacadas",
+                         poses.ativas(estado(maos_entrelacadas(afastamento=200))))
+
+    def test_entrelacadas_uma_mao_nao_vale(self):
+        from tests.sintetico import maos_entrelacadas
+        self.assertNotIn("maos_entrelacadas", poses.ativas(estado(maos_entrelacadas()[:1])))
+
+    def test_entrelacadas_indicadores_deitados_nao_vale(self):
+        from tests.sintetico import maos_entrelacadas
+        self.assertNotIn("maos_entrelacadas",
+                         poses.ativas(estado(maos_entrelacadas(angulo=90))))
+
+    def test_entrelacadas_maos_abertas_nao_vale(self):
+        from tests.sintetico import maos_entrelacadas
+        tudo = ("indicador", "medio", "anelar", "minimo")
+        self.assertNotIn("maos_entrelacadas",
+                         poses.ativas(estado(maos_entrelacadas(dedos=tudo))))
+
+    def test_entrelacadas_nao_confunde_com_bomba(self):
+        from tests.sintetico import maos_entrelacadas
+        self.assertNotIn("dois_dedos_cima", poses.ativas(estado(maos_entrelacadas())))
+
+    def test_bomba_nao_confunde_com_entrelacadas(self):
+        m = mao((640, 400), 90, 0, ("indicador", "medio"), polegar=False)
+        self.assertNotIn("maos_entrelacadas", poses.ativas(estado([m])))
+
     def test_dois_dedos_cima(self):
         m = mao((640, 400), 90, 0, ("indicador", "medio"), polegar=False)
         self.assertIn("dois_dedos_cima", poses.ativas(estado([m])))

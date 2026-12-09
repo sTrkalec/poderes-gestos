@@ -1,0 +1,12 @@
+Pasta opcional da imagem do corvo principal (Revoada Sombria).
+
+  pousado.png   corvo de verdade, pousado, de lado (o que sai da sua boca e pula
+                para o ombro)
+
+Pode ser PNG transparente ou com fundo claro/quadriculado: o app recorta o fundo
+claro que encosta na borda, vira o corvo para a direita e pinta o olho Sharingan
+por cima do olho que achar na cabeca.
+Sem este arquivo o app usa o corvo desenhado por codigo.
+
+Imagens trazidas pelo Gabriel sao para uso pessoal: nao publique o repositorio
+com elas.

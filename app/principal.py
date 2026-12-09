@@ -9,6 +9,7 @@ Estados da tela:
 from __future__ import annotations
 
 import argparse
+import threading
 import time
 from pathlib import Path
 
@@ -16,6 +17,8 @@ import cv2
 import numpy as np
 
 from .camera import Camera
+from .camera_virtual import CameraVirtual
+from .transmissao_local import TransmissaoLocal
 from .config import Config
 from .contexto import Contexto
 from .fumaca import Fumaca
@@ -80,6 +83,9 @@ class FonteVideo:
 class App:
     def __init__(self, args):
         self.args = args
+        self.camvirt = CameraVirtual()
+        self.camvirt_ao_abrir = False    # --camera-virtual: liga no 1o quadro (sabe o tamanho)
+        self.transmissao = TransmissaoLocal()   # camera pelo navegador (extensao do Chrome)
         self.cfg = Config.carregar()
         if args.camera is not None:
             self.cfg.camera = args.camera
@@ -96,12 +102,16 @@ class App:
                             fumaca=self.fumaca, qualidade=self.cfg.qualidade)
         self.poderes = [cls() for cls in descobrir()]
         self.ger = Gerenciador(self.poderes)
+        # desenhos caros (sprites) sao gerados em segundo plano enquanto o menu aparece
+        threading.Thread(target=lambda: [p.preparar() for p in self.poderes], daemon=True).start()
         self.ger.habilitados = {p.id for p in self.poderes} - set(self.cfg.desligados)
         self._maos_ant: list[np.ndarray] = []
         self.menu = Menu()
         self.estado = "menu"
         self.debug = False
-        self.guia = True                      # guia ao vivo do gesto (tecla G)
+        # tela limpa por padrao (sem nome de poder, FPS nem textos); G liga o guia, D o debug.
+        # "Testar" no menu liga o guia para aprender o gesto.
+        self.guia = False
         self.foco: str | None = None          # poder mostrado no guia/tutorial
         self.aviso: tuple[str, float] | None = None
         self.teste_pendente: tuple[str, float] | None = None
@@ -227,6 +237,10 @@ class App:
             self.debug = not self.debug
         elif k in (ord("g"), ord("G")):
             self.guia = not self.guia
+        elif k in (ord("v"), ord("V")):
+            self.alternar_camera_virtual()
+        elif k in (ord("n"), ord("N")):
+            self.alternar_transmissao()
         elif self.estado == "tutorial" and k in (8, 127):
             self.estado = "menu"
         elif k in (ord("r"), ord("R")):
@@ -242,6 +256,32 @@ class App:
             if i < len(self.poderes):
                 self.alternar(self.poderes[i].id)
         return True
+
+    # ------------------------------------------------------------ camera virtual
+    def alternar_camera_virtual(self):
+        if self.camvirt.ativa:
+            self.camvirt.desligar()
+            self.avisar("Câmera virtual desligada.", 3)
+            return
+        img = getattr(self, "ultima_saida", None)
+        w, h = (img.shape[1], img.shape[0]) if img is not None else (1280, 720)
+        if self.camvirt.ligar(w, h, 30):
+            self.avisar("Câmera virtual LIGADA: no Meet/Zoom/Discord escolha "
+                        "\"OBS Virtual Camera\". Tecla V desliga.", 6)
+        else:
+            self.avisar(self.camvirt.erro or "Não deu para ligar a câmera virtual.", 8)
+
+    def alternar_transmissao(self):
+        """Liga/desliga o servidor local que a extensao do Chrome le (docs/adr/0006)."""
+        if self.transmissao.ativa:
+            self.transmissao.desligar()
+            self.avisar("Câmera do navegador desligada.", 3)
+        elif self.transmissao.ligar():
+            print(f"[transmissao local] no ar em {self.transmissao.endereco}")
+            self.avisar("Câmera do navegador LIGADA: no Meet escolha \"Poderes Gestos\". "
+                        "Tecla N desliga.", 6)
+        else:
+            self.avisar(self.transmissao.erro or "Não deu para ligar a câmera do navegador.", 8)
 
     # ------------------------------------------------------------ quadros
     def quadro_menu(self, img):
@@ -302,6 +342,8 @@ class App:
         t_ms = int(t * 1000)
         maos = self.visao.maos(img, t_ms)
         est = EstadoMaos(maos, t, img.shape[1], img.shape[0])
+        if any(p.usa_malha and p.id in self.ger.habilitados for p in self.poderes):
+            est.rosto = self.visao.malha(img, t_ms)   # so paga a malha se algum poder usa
         frame = img.copy()
         self.ctx.novo_quadro(frame, est, t, dt, t_ms)
         if self.teste_pendente and t >= self.teste_pendente[1] > 0:
@@ -362,6 +404,9 @@ class App:
         inicio = time.perf_counter()
         continuar = True
         saida = img
+        # fora do jogo a chamada ve so a camera limpa (sem menu nem tutorial por cima)
+        transmitindo = self.camvirt.ativa or self.transmissao.ativa
+        limpo = img.copy() if transmitindo and self.estado != "jogo" else None
         if self.estado == "menu":
             continuar = self.quadro_menu(img)
         elif self.estado == "tutorial":
@@ -371,6 +416,15 @@ class App:
         else:
             saida = self.quadro_jogo(img, t, dt)
         self.ultima_saida = saida                       # o que vai para a camera virtual
+        if self.camvirt_ao_abrir:
+            self.camvirt_ao_abrir = False
+            self.alternar_camera_virtual()
+        if self.camvirt.ativa:
+            self.camvirt.enviar(saida if limpo is None else limpo)
+            if not self.camvirt.ativa and self.camvirt.erro:
+                self.avisar(self.camvirt.erro, 8)
+        if self.transmissao.ativa:
+            self.transmissao.enviar(saida if limpo is None else limpo)
         tela = saida
         if self.estado == "jogo":
             tela = saida.copy()
@@ -380,7 +434,8 @@ class App:
             foco = self.poder_em_foco()
             if self.guia and foco is not None:
                 desenhar_guia(tela, self.ctx, foco, s)
-            desenhar_hud(tela, self.ctx, self.ger, self._fps, self._aviso_atual(), s)
+            desenhar_hud(tela, self.ctx, self.ger, self._fps, self._aviso_atual(), s,
+                         limpo=not (self.guia or self.debug))
         self.ultima_tela = tela
         gasto = time.perf_counter() - inicio
         self.tempo_proc = gasto
@@ -400,6 +455,8 @@ class App:
         return continuar
 
     def fechar(self):
+        self.camvirt.desligar()
+        self.transmissao.desligar()
         self.cfg.salvar()
         self.fonte.fechar()
         self.visao.fechar()
@@ -452,10 +509,18 @@ def main(argv=None):
     ap.add_argument("--autoteste", metavar="PASTA",
                     help="roda sem janela, dispara cada poder e salva prints na PASTA")
     ap.add_argument("--qualidade", choices=["alta", "baixa"])
+    ap.add_argument("--camera-virtual", action="store_true",
+                    help="ja abre mandando a imagem para a camera virtual do OBS (Meet, Zoom...)")
+    ap.add_argument("--camera-navegador", action="store_true",
+                    help="ja abre mandando a imagem para a extensao do Chrome (camera \"Poderes Gestos\")")
     args = ap.parse_args(argv)
     app = App(args)
     if args.qualidade and args.qualidade != app.cfg.qualidade:
         app.mudar_qualidade()
+    if getattr(args, "camera_virtual", False) and not args.autoteste:
+        app.camvirt_ao_abrir = True
+    if getattr(args, "camera_navegador", False) and not args.autoteste:
+        app.alternar_transmissao()
     if args.autoteste:
         try:
             autoteste(app, Path(args.autoteste))

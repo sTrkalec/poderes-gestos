@@ -183,7 +183,7 @@ class Menu:
             bw = int(bw * s)
             self._botao(img, bx, by, bw, int(44 * s), rot, acao, destaque=dest, ligado=lig, s=s)
             bx += bw + gap
-        rodape = "Teclas: Enter inicia · 1-9/0 liga/desliga · M menu · G guia · D debug · R fundo · Q sai"
+        rodape = "Teclas: Enter inicia · 1-9/0 liga/desliga · M menu · G guia · V câmera virtual · D debug · R fundo · Q sai"
         if opcoes.get("aviso"):
             rodape = opcoes["aviso"]
         escrever(img, rodape, (w // 2, h - int(26 * s)), int(15 * s), (180, 180, 180),

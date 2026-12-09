@@ -8,6 +8,8 @@ decisões em [docs/adr/](docs/adr/README.md).
 
 - Rodar: `.venv/bin/python main.py`
 - Testes: `.venv/bin/python -m unittest discover -s tests -t .`
+- Câmera virtual (Meet/Zoom): `.venv/bin/python main.py --camera-virtual` ou tecla `V`;
+  precisa do OBS 30+ com a câmera virtual iniciada uma vez (docs/adr/0005).
 - Teste visual sem câmera: `PODERES_DADOS=/tmp/x .venv/bin/python main.py --autoteste /tmp/prints`
   (salva um .jpg por etapa e imprime o tempo por quadro)
 
@@ -35,3 +37,13 @@ decisões em [docs/adr/](docs/adr/README.md).
   o lado real da pessoa.
 - `cv2.putText` não tem acento: use `app.ui.texto.escrever`.
 - No macOS a câmera precisa de permissão para o app que abriu o Python.
+- As mãos sintéticas (`tests/sintetico.py`) são planas (z=0): sempre "palma
+  para a câmera". Para palma para cima/baixo use `mao_palma_cima(inclinacao=...)`,
+  que gira os pontos 3D (as poses de palma leem a normal 3D, não o desenho 2D).
+- Mão sintética só prova o que a gente supôs. Até 09/12/2026 a regra do lado da
+  palma (`Mao.normal_palma`) estava invertida e todos os testes passavam, porque
+  o gerador tinha a mesma suposição. Medida nova de orientação: confira também
+  com os pontos reais de `tests/test_maos_reais.py`.
+- Efeito que brilha (energia, fogo, raio) passa por `app/brilho.py`
+  (docs/adr/0007): emissão com `compor_luz`, luz na cena com `iluminar`.
+  Contas por pixel em área grande: use funções do OpenCV, não numpy puro.

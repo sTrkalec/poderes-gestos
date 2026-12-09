@@ -58,7 +58,10 @@ class Contexto:
 
     def rosto(self) -> Optional[Rosto]:
         if self._rosto is None:
-            self._rosto = self.visao.rosto(self.frame, self.t_ms) or False
+            if self.est is not None and self.est.rosto is not None:
+                self._rosto = self.est.rosto          # malha ja calculada neste quadro
+            else:
+                self._rosto = self.visao.rosto(self.frame, self.t_ms) or False
         return self._rosto or None
 
     def mascara_pequena(self) -> np.ndarray:
@@ -94,6 +97,19 @@ class Contexto:
             self._ganho = self.fundo.correcao_luz(self.frame, self.mascara_pequena()) \
                 if self.fundo.pronto else False
         self.fundo.apagar(img, self.mascara_apagar(), quantidade, caixa,
+                          ganho=self._ganho if self._ganho is not False else None)
+
+    def apagar_com_mascara(self, img: np.ndarray, mascara: np.ndarray, caixa=None):
+        """Troca pelo fundo (luz corrigida) onde ``mascara`` (0..1, tamanho do quadro) manda.
+        Para efeitos que desfazem a pessoa aos pedacos (ex.: virar corvos)."""
+        if caixa is None:
+            caixa = _caixa_da_mascara(mascara, margem=8)
+            if caixa is None:
+                return
+        if self._ganho is None:
+            self._ganho = self.fundo.correcao_luz(self.frame, self.mascara_pequena()) \
+                if self.fundo.pronto else False
+        self.fundo.apagar(img, mascara, 1.0, caixa,
                           ganho=self._ganho if self._ganho is not False else None)
 
     def sumir(self, img: np.ndarray, quantidade: float, usar_foto: bool = True):

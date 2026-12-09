@@ -18,6 +18,9 @@ MODELOS = {
              f"{_BASE}/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task"),
     "rosto": ("blaze_face_short_range.tflite",
               f"{_BASE}/face_detector/blaze_face_short_range/float16/latest/blaze_face_short_range.tflite"),
+    # malha do rosto (478 pontos): contorno dos labios para saber se a boca esta aberta
+    "malha": ("face_landmarker.task",
+              f"{_BASE}/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"),
     "segmentacao": ("selfie_segmenter.tflite",
                     f"{_BASE}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite"),
 }

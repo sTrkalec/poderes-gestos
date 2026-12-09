@@ -1,7 +1,7 @@
 """Bomba de Fumaca: uma mao com indicador e medio para cima -> PUF, voce some e
 um tronco de madeira cai no seu lugar.
 
-Reaparece sozinho depois de ``duracao`` segundos, ou antes, repetindo o gesto.
+Fica sumido o tempo que quiser: so volta quando o gesto e repetido.
 Sons: ``bomba_fumaca`` (puf) e ``tronco`` (madeira batendo). Ambos sao gerados
 por codigo; um ``assets/sounds/<nome>.wav`` substitui o som sintetizado.
 """
@@ -36,10 +36,10 @@ class BombaFumaca(Poder):
     nome = "Bomba de Fumaça"
     gesto = ("Levante UMA mão com só o indicador e o médio esticados para cima (os outros "
              "dedos dobrados). Segure meio segundo: PUF, você some e cai um tronco no seu "
-             "lugar. Repita o gesto para voltar.")
+             "lugar. Você fica sumido até repetir o gesto.")
     cor = (190, 190, 200)
     ordem = 1
-    duracao = 5.0
+    duracao = float("inf")   # sem volta automatica
     cooldown = 1.2
     prioridade = 5
     grupo = "sumir"
@@ -65,6 +65,7 @@ class BombaFumaca(Poder):
 
     def ao_ativar(self, ctx):
         self.t_volta = None            # instante em que comecou a reaparecer
+        ctx.fumaca.tingir()            # fumaca branca (outro poder pode ter escurecido)
         self._centro_fixo = self._centro(ctx)
         (cx, cy), tam = self._centro_fixo
         comp = self._tamanho_tronco(ctx, tam)
@@ -113,8 +114,6 @@ class BombaFumaca(Poder):
 
     def atualizar(self, ctx):
         t = self.tempo(ctx)
-        if self.t_volta is None and t >= self.duracao:
-            self._voltar(ctx)
         if self.t_volta is not None and ctx.t - self.t_volta > VOLTAR + 0.1:
             self.tronco = None
             return False
@@ -171,7 +170,7 @@ class BombaFumaca(Poder):
             Passo("Anelar e mínimo ficam dobrados (o polegar pode segurar eles).",
                   _ilustra_dedos),
             Passo("Segure parado meio segundo... PUF! Você some e cai um tronco. "
-                  "Faça de novo para voltar (ou espere 5 s).", _ilustra_segurar),
+                  "Fica sumido até você fazer o gesto de novo.", _ilustra_segurar),
         ]
 
     def checklist(self, est):

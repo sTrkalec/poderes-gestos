@@ -25,7 +25,8 @@ class Som:
     def __init__(self, ligado: bool = True):
         self.ligado = ligado
         self._cache: dict[str, np.ndarray] = {}
-        self._tocando: list[list] = []          # [buffer, posicao, volume]
+        # [buffer, posicao, volume, nome, em_loop, queda_por_bloco]
+        self._tocando: list[list] = []
         self._lock = threading.Lock()
         self._stream = None
         try:
@@ -42,11 +43,21 @@ class Som:
         with self._lock:
             vivos = []
             for item in self._tocando:
-                buf, pos, vol = item
-                parte = buf[pos:pos + frames]
-                mix[:len(parte)] += parte * vol
+                buf, pos, vol, _nome, loop, queda = item
+                if loop:                                  # da a volta no fim do buffer
+                    idx = (pos + np.arange(frames)) % len(buf)
+                    mix += buf[idx] * vol
+                else:
+                    parte = buf[pos:pos + frames]
+                    mix[:len(parte)] += parte * vol
                 item[1] = pos + frames
-                if item[1] < len(buf):
+                if loop:
+                    item[1] %= len(buf)
+                if queda:                                 # parando com fade
+                    item[2] = vol - queda
+                    if item[2] <= 0:
+                        continue
+                if loop or item[1] < len(buf):
                     vivos.append(item)
             self._tocando = vivos
         saida[:, 0] = np.tanh(mix)
@@ -75,7 +86,33 @@ class Som:
         if buf is None:
             return
         with self._lock:
-            self._tocando.append([buf, 0, volume])
+            self._tocando.append([buf, 0, volume, nome, False, 0.0])
+
+    def tocar_loop(self, nome: str, gerador: Callable[[], np.ndarray] | None = None,
+                   volume: float = 0.5):
+        """Toca sem parar (o fim emenda no comeco) ate ``parar(nome)``. Nao duplica."""
+        if not self.ligado or self._stream is None:
+            return
+        buf = self._carregar(nome, gerador)
+        if buf is None:
+            return
+        with self._lock:
+            if any(it[3] == nome and it[4] and not it[5] for it in self._tocando):
+                return
+            self._tocando.append([buf, 0, volume, nome, True, 0.0])
+
+    def parar(self, nome: str, fade: float = 0.2):
+        """Para um som (em loop ou nao) abaixando o volume em ``fade`` segundos."""
+        blocos = max(1.0, fade * TAXA / 512)
+        with self._lock:
+            for it in self._tocando:
+                if it[3] == nome and not it[5]:
+                    it[5] = it[2] / blocos
+
+    @staticmethod
+    def tem_arquivo(nome: str) -> bool:
+        """True se ``assets/sounds/<nome>.wav`` existe (som trazido pelo usuario)."""
+        return recurso("assets", "sounds", f"{nome}.wav").exists()
 
     def fechar(self):
         if self._stream is not None:
@@ -217,3 +254,44 @@ def madeira(forca: float = 1.0, semente: int = 0) -> np.ndarray:
     s = sinal + 0.7 * clique + 0.5 * baque
     s = _eco(s, 0.25, 0.15, semente=semente + 3)
     return (s / (np.max(np.abs(s)) + 1e-9) * min(1.0, 0.45 + forca)).astype(np.float32)
+
+
+def grasnar(semente: int = 0, crocitos: int = 2) -> np.ndarray:
+    """"Cróá, cróá" de corvo: tom aspero (dente de serra com tremido) em duas formantes."""
+    rng = np.random.default_rng(semente)
+    partes = []
+    for i in range(crocitos):
+        dur = rng.uniform(0.22, 0.3)
+        n = int(dur * TAXA)
+        t = np.arange(n) / TAXA
+        f0 = rng.uniform(430, 520) * (1 + 0.12 * np.exp(-t / 0.05)) * (1 - 0.15 * t / dur)
+        f0 = f0 * (1 + 0.02 * rng.normal(0, 1, n).cumsum() / np.sqrt(np.arange(1, n + 1)))
+        fase = 2 * np.pi * np.cumsum(f0) / TAXA
+        serra = 2 * ((fase / (2 * np.pi)) % 1) - 1
+        aspero = serra * (1 + 0.6 * np.sin(2 * np.pi * 70 * t)) + 0.35 * rng.normal(0, 1, n)
+        voz = 0.8 * _passa_banda(aspero, 1250, 1100, q=3.0) + 0.5 * _passa_banda(aspero, 2600, 2400, q=4.0)
+        env = np.minimum(1, t / 0.02) * np.clip((dur - t) / 0.08, 0, 1)
+        partes.append(voz * env)
+        partes.append(np.zeros(int(rng.uniform(0.09, 0.14) * TAXA)))
+    s = np.concatenate(partes)
+    s = _eco(s, 0.4, 0.3, semente=semente + 5)
+    return (s / (np.max(np.abs(s)) + 1e-9) * 0.9).astype(np.float32)
+
+
+def bater_asas(duracao: float = 1.8, batidas_por_s: float = 9.0, semente: int = 0) -> np.ndarray:
+    """Revoada: rajadas curtas de ruido grave (asas batendo), varios passaros juntos."""
+    rng = np.random.default_rng(semente)
+    n = int(duracao * TAXA)
+    s = np.zeros(n)
+    k = 0.0
+    while k < duracao - 0.08:
+        i = int(k * TAXA)
+        m = int(rng.uniform(0.04, 0.07) * TAXA)
+        tt = np.arange(m) / TAXA
+        burst = rng.normal(0, 1, m) * np.sin(np.pi * tt / tt[-1]) ** 2 * rng.uniform(0.5, 1.0)
+        s[i:i + m] += burst[: n - i]
+        k += rng.exponential(1 / batidas_por_s)
+    s = _passa_banda(s, 700, 500, q=0.7)
+    t = np.arange(n) / TAXA
+    s *= np.minimum(1, t / 0.1) * np.clip((duracao - t) / 0.5, 0, 1)
+    return (s / (np.max(np.abs(s)) + 1e-9) * 0.8).astype(np.float32)

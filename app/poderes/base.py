@@ -48,6 +48,7 @@ class Poder:
     grupo: Optional[str] = None      # poderes do mesmo grupo nao ficam ativos juntos
     usa_mascara: bool = False        # precisa de segmentacao enquanto ativo
     usa_rosto: bool = False          # precisa do rosto enquanto ativo
+    usa_malha: bool = False          # o GATILHO precisa da malha do rosto (boca) enquanto ligado
     # Se True, repetir o gesto com o efeito ativo chama ao_repetir()
     repetivel: bool = False
 
@@ -75,6 +76,10 @@ class Poder:
 
     def ao_ativar(self, ctx: Contexto):
         pass
+
+    def preparar(self):
+        """Roda uma vez em segundo plano quando o app abre: gere aqui o que e caro de
+        desenhar (sprites), para o efeito nao engasgar no primeiro disparo."""
 
     def ao_comecar_gesto(self, ctx: Contexto):
         """Chamado no quadro em que o gesto deste poder comeca a ser reconhecido."""
